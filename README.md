@@ -78,6 +78,10 @@ machine only, `aworg start --no-password` serves it without one.
 
 On macOS or Linux the interpreter path is `.venv/bin/python` instead.
 
+Behind a reverse proxy it works at any path — `https://example.com/aworg/` as
+well as a domain of its own — with nothing to configure: every address the
+interface uses is relative to the page.
+
 To update, `git pull` and run the `pip install -e .` line again, so the
 new version is the one reported. Your Aworg lives in `~/.aworg`, not in the
 checkout, and is untouched by either.
@@ -87,11 +91,11 @@ Open **Settings**, add a model connection, and start talking.
 Installing the package and installing an Aworg are two different things.
 `pip install` puts the program on the machine; `aworg install` makes an Aworg:
 a home, its two databases, its folders, and the seven personas AWORG ships —
-copied into that home as ordinary folders, yours from then on. Starting an
-Aworg that was never installed installs it once, so the step is skippable; it
-is a separate command because "put this back the way it shipped" (`--force`)
-and "keep my workspace over here" (`--workspace <path>`) are things you need
-somewhere to say.
+copied into that home as ordinary folders, yours from then on. It asks where
+the Living Workspace should go (Enter keeps the default, `--workspace <path>`
+answers in advance), and `--force` puts everything back the way it shipped.
+`aworg start` does not install: on a home that was never installed it says so
+and stops, because making an Aworg is where those choices get made.
 
 Edit a shipped persona and it stays edited. Delete one and it stays deleted —
 a second install will not bring it back, and says so rather than counting it

@@ -98,7 +98,7 @@ function installLink(section, onInstalled) {
     button.disabled = true;
     button.textContent = "Installing…";
     try {
-      const result = await postFile(`/api/packages/${section}`, file);
+      const result = await postFile(`api/packages/${section}`, file);
       button.textContent = `Installed ${result.name}`;
       setTimeout(() => { button.textContent = label; }, 4000);
       if (onInstalled) onInstalled(result);
@@ -132,10 +132,10 @@ async function postFile(url, file) {
 
 async function boot() {
   const [meta, panes, layout, personas] = await Promise.all([
-    api("/api/meta"),
-    api("/api/panes"),
-    api("/api/layout"),
-    api("/api/personas"),
+    api("api/meta"),
+    api("api/panes"),
+    api("api/layout"),
+    api("api/personas"),
   ]);
   app.meta = meta;
   app.panes = panes;
@@ -143,7 +143,7 @@ async function boot() {
   el("wordmark-link").href = storeUrl("");
   el("persona-store-link").href = storeUrl("/explore/personas");
   el("persona-store-link").before(
-    installLink("personas", async () => setPersonas(await api("/api/personas"))),
+    installLink("personas", async () => setPersonas(await api("api/personas"))),
     " · ",
   );
   app.layout = layout;
@@ -209,7 +209,7 @@ async function startPanes() {
 async function refreshPanes() {
   let panes;
   try {
-    panes = await api("/api/panes");
+    panes = await api("api/panes");
   } catch (_) {
     // A failed poll leaves the last good picture up, which is truer than
     // blanking a pane because one request did not land.
@@ -282,7 +282,7 @@ function paintPersonas() {
     if (persona.has_avatar) {
       const face = document.createElement("img");
       face.className = "persona-face";
-      face.src = `/api/personas/${encodeURIComponent(persona.name)}/avatar`;
+      face.src = `api/personas/${encodeURIComponent(persona.name)}/avatar`;
       face.alt = "";
       card.appendChild(face);
     }
@@ -312,14 +312,14 @@ function paintPersonas() {
 
 async function wearPersona(name) {
   try {
-    await api("/api/personas", {
+    await api("api/personas", {
       method: "POST",
       body: JSON.stringify({ name }),
     });
   } catch (error) {
     return;
   }
-  setPersonas(await api("/api/personas"));
+  setPersonas(await api("api/personas"));
   // The colours and any background live in the stylesheet, which was fetched
   // once at load. Re-fetching it is what makes the change visible now rather
   // than at the next reload -- and it is a whole stylesheet swap rather than
@@ -333,9 +333,9 @@ async function wearPersona(name) {
  * room. Cache-busted, because it is served no-store but a browser that has
  * it in memory for this page will not ask again on its own. */
 function reloadInterfaceCss() {
-  const link = document.querySelector('link[href^="/api/interface.css"]');
+  const link = document.querySelector('link[href^="api/interface.css"]');
   if (!link) return;
-  link.href = `/api/interface.css?v=${Date.now()}`;
+  link.href = `api/interface.css?v=${Date.now()}`;
 }
 
 /* Keep the Living Log current.
@@ -377,8 +377,8 @@ async function startLivingLog() {
 async function adoptUnaskedTurn() {
   if (app.streaming) return;
   try {
-    if (!(await api("/api/chat/active")).active) return;
-    app.conversation = await api("/api/conversation");
+    if (!(await api("api/chat/active")).active) return;
+    app.conversation = await api("api/conversation");
   } catch (_) {
     return;
   }
@@ -386,7 +386,7 @@ async function adoptUnaskedTurn() {
   // reply, and two followers on one turn would render it twice.
   if (app.streaming) return;
   renderChat();
-  await watchTurn(() => fetch("/api/chat/stream"), null);
+  await watchTurn(() => fetch("api/chat/stream"), null);
 }
 
 /* Ask again shortly, however many times you are told to.
@@ -410,7 +410,7 @@ async function refreshLivingLog() {
   // The switch in this pane's head, read on the pane's own cadence. It is
   // stored server-side, so a second browser -- or the same one reloaded --
   // shows what is actually set rather than what this tab last clicked.
-  api("/api/watch")
+  api("api/watch")
     .then((watch) => {
       app.wakes = watch.wakes;
       paintWakeSwitch();
@@ -419,7 +419,7 @@ async function refreshLivingLog() {
 
   let entries;
   try {
-    ({ entries } = await api(`/api/journal?limit=${app.logLimit}`));
+    ({ entries } = await api(`api/journal?limit=${app.logLimit}`));
   } catch (_) {
     // A failed poll leaves the last good picture up. An empty pane would
     // claim nothing has happened, which is a different and untrue thing.
@@ -519,10 +519,10 @@ function olderLogButton() {
 
 async function refresh() {
   const [state, connections, conversation, appearance] = await Promise.all([
-    api("/api/state"),
-    api("/api/connections"),
-    api("/api/conversation"),
-    api("/api/appearance"),
+    api("api/state"),
+    api("api/connections"),
+    api("api/conversation"),
+    api("api/appearance"),
   ]);
   app.state = state;
   app.connections = connections;
@@ -574,7 +574,7 @@ function offerRetry(text) {
 
 async function refreshContext() {
   try {
-    app.context = await api("/api/context");
+    app.context = await api("api/context");
   } catch (_) {
     app.context = null;
   }
@@ -1057,7 +1057,7 @@ function messageNode(role, content, label, blocks, thinking, seconds) {
   if (role === "resident" && app.persona && app.persona.has_avatar) {
     const face = document.createElement("img");
     face.className = "avatar";
-    face.src = `/api/personas/${encodeURIComponent(app.persona.name)}/avatar`;
+    face.src = `api/personas/${encodeURIComponent(app.persona.name)}/avatar`;
     face.alt = "";
     wrapper.appendChild(face);
     // The column only exists when something is standing in it. Without this
@@ -1133,7 +1133,7 @@ async function send(text) {
   box.appendChild(messageNode("owner", text, null));
   app.conversation.messages.push({ role: "owner", content: text });
   return watchTurn(
-    () => fetch("/api/chat", {
+    () => fetch("api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: text }),
@@ -1152,12 +1152,12 @@ async function send(text) {
 async function resumeReply() {
   let active = false;
   try {
-    active = (await api("/api/chat/active")).active;
+    active = (await api("api/chat/active")).active;
   } catch (_) {
     return;
   }
   if (!active) return;
-  await watchTurn(() => fetch("/api/chat/stream"), null);
+  await watchTurn(() => fetch("api/chat/stream"), null);
 }
 
 async function watchTurn(open, text) {
@@ -1347,7 +1347,7 @@ async function watchTurn(open, text) {
     refreshContext();
     if (failed) {
       // The conversation on disk is authoritative; resync rather than guess.
-      app.conversation = await api("/api/conversation");
+      app.conversation = await api("api/conversation");
     }
   }
 }
@@ -1361,7 +1361,7 @@ async function watchTurn(open, text) {
 async function stopReply() {
   el("stop").disabled = true;
   try {
-    await api("/api/chat/stop", { method: "POST" });
+    await api("api/chat/stop", { method: "POST" });
   } catch (_) {
     // It very likely finished on its own between the click and the call.
   }
@@ -1535,7 +1535,7 @@ async function fetchModels() {
 
   let data;
   try {
-    data = await api("/api/models", {
+    data = await api("api/models", {
       method: "POST",
       body: JSON.stringify({
         provider: el("conn-provider").value,
@@ -1691,7 +1691,7 @@ function connectionNode(connection) {
   if (!isPrimary) {
     actions.appendChild(
       button("Make Resident", "tiny", async () => {
-        await api("/api/resident", {
+        await api("api/resident", {
           method: "PATCH",
           body: JSON.stringify({ primary_connection_id: connection.id }),
         });
@@ -1709,7 +1709,7 @@ function connectionNode(connection) {
       result.textContent = "Testing…";
       result.className = "test-result";
       try {
-        const outcome = await api(`/api/connections/${connection.id}/test`, { method: "POST" });
+        const outcome = await api(`api/connections/${connection.id}/test`, { method: "POST" });
         result.textContent = outcome.detail;
         result.className = `test-result ${outcome.ok ? "ok" : "bad"}`;
       } catch (error) {
@@ -1725,7 +1725,7 @@ function connectionNode(connection) {
 
   actions.appendChild(
     button(connection.enabled ? "Disable" : "Enable", "tiny ghost", async () => {
-      await api(`/api/connections/${connection.id}`, {
+      await api(`api/connections/${connection.id}`, {
         method: "PATCH",
         body: JSON.stringify({ enabled: !connection.enabled }),
       });
@@ -1736,7 +1736,7 @@ function connectionNode(connection) {
   actions.appendChild(
     button("Delete", "tiny ghost", async () => {
       if (!confirm(`Delete "${connection.name}"? Its credential is deleted too.`)) return;
-      await api(`/api/connections/${connection.id}`, { method: "DELETE" });
+      await api(`api/connections/${connection.id}`, { method: "DELETE" });
       await refresh();
     })
   );
@@ -2071,7 +2071,7 @@ const ACTIVITY_KEEP_FINISHED = 6;
 
 async function startActivities() {
   try {
-    const current = await api("/api/activities");
+    const current = await api("api/activities");
     for (const item of current.live) activityState.known.set(item.id, item);
     for (const item of current.recent.slice(-ACTIVITY_KEEP_FINISHED)) {
       if (!activityState.known.has(item.id)) activityState.known.set(item.id, item);
@@ -2091,7 +2091,7 @@ async function startActivities() {
 async function followActivities() {
   while (true) {
     try {
-      const response = await fetch("/api/activities/stream");
+      const response = await fetch("api/activities/stream");
       if (!response.ok) throw new Error(String(response.status));
       for await (const event of ndjson(response)) {
         if (event.event === "snapshot") {
@@ -2172,7 +2172,7 @@ async function toggleActivityPayload(item) {
 
   if (activityState.payloads.has(item.id)) return;
   try {
-    const full = await api(`/api/activities/${encodeURIComponent(item.id)}/payload`);
+    const full = await api(`api/activities/${encodeURIComponent(item.id)}/payload`);
     activityState.payloads.set(
       item.id,
       full.payload || full.error || "(this tool returned nothing)"
@@ -2468,7 +2468,7 @@ function wakeSwitch() {
     const next = !app.wakes;
     button.disabled = true;
     try {
-      const { wakes } = await api("/api/watch/wakes", {
+      const { wakes } = await api("api/watch/wakes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ wakes: next }),
@@ -2734,7 +2734,7 @@ function openResolver(row, item) {
     }
     confirm.disabled = true;
     try {
-      await api(`/api/journal/${encodeURIComponent(item.id)}/resolve`, {
+      await api(`api/journal/${encodeURIComponent(item.id)}/resolve`, {
         method: "POST",
         body: JSON.stringify({ by: "owner", resolution }),
       });
@@ -3001,20 +3001,20 @@ function skillRow(item) {
 
 async function setSkill(name, enabled) {
   try {
-    await api(`/api/skills/${encodeURIComponent(name)}`, {
+    await api(`api/skills/${encodeURIComponent(name)}`, {
       method: "PATCH",
       body: JSON.stringify({ enabled }),
     });
   } catch (error) {
     return;
   }
-  app.panes = await api("/api/panes");
+  app.panes = await api("api/panes");
   repaintPane("skills");
 }
 
 async function setCapability(id, enabled) {
   try {
-    await api(`/api/capabilities/${encodeURIComponent(id)}`, {
+    await api(`api/capabilities/${encodeURIComponent(id)}`, {
       method: "POST",
       body: JSON.stringify({ enabled }),
     });
@@ -3024,7 +3024,7 @@ async function setCapability(id, enabled) {
   // Re-read rather than patching the row in place: the server is the one
   // that knows what is enabled, and a button that lies about it is worse
   // than one that takes a moment.
-  app.panes = await api("/api/panes");
+  app.panes = await api("api/panes");
   repaintPane("capabilities");
 }
 
@@ -3113,7 +3113,7 @@ function renderProject() {
 async function drawResetParts() {
   let preview;
   try {
-    preview = await api("/api/reset/preview");
+    preview = await api("api/reset/preview");
   } catch (error) {
     el("reset-list").textContent = "Could not read what this Aworg is holding.";
     return;
@@ -3206,7 +3206,7 @@ async function doReset() {
   button.disabled = true;
   button.textContent = "Resetting…";
   try {
-    const result = await api("/api/reset", {
+    const result = await api("api/reset", {
       method: "POST",
       body: JSON.stringify({
         confirm: el("reset-code-input").value.trim(),
@@ -3247,7 +3247,7 @@ function wireAccess() {
     }
     el("pw-save").disabled = true;
     try {
-      await api("/api/password", {
+      await api("api/password", {
         method: "POST",
         body: JSON.stringify({ current, password }),
       });
@@ -3263,7 +3263,7 @@ function wireAccess() {
 
   el("sign-out").onclick = async () => {
     try {
-      await api("/api/session", { method: "DELETE" });
+      await api("api/session", { method: "DELETE" });
     } catch (_) { /* going to the login page either way */ }
     location.reload();
   };
@@ -3439,7 +3439,7 @@ function bindResizer(handle, { pane, axis, measure, fromEnd = false, unit = "px"
 }
 
 async function saveLayout(sizes) {
-  app.layout = await api("/api/layout", {
+  app.layout = await api("api/layout", {
     method: "PATCH",
     body: JSON.stringify({ sizes }),
   });
@@ -3601,7 +3601,7 @@ function expandHex(value) {
 async function choosePreset(presetId) {
   // Overrides are deliberately kept. Someone who set their accent to a
   // particular green meant it, and should not lose it for trying a preset on.
-  app.appearance = await api("/api/appearance", {
+  app.appearance = await api("api/appearance", {
     method: "PATCH",
     body: JSON.stringify({ preset: presetId }),
   });
@@ -3615,7 +3615,7 @@ function setOverride(token, value, { debounce = false } = {}) {
   else overrides[token] = value;
 
   const commit = async () => {
-    app.appearance = await api("/api/appearance", {
+    app.appearance = await api("api/appearance", {
       method: "PATCH",
       body: JSON.stringify({ overrides }),
     });
@@ -3629,7 +3629,7 @@ function setOverride(token, value, { debounce = false } = {}) {
 }
 
 async function resetAppearance() {
-  app.appearance = await api("/api/appearance", {
+  app.appearance = await api("api/appearance", {
     method: "PATCH",
     body: JSON.stringify({ overrides: {} }),
   });
@@ -3771,7 +3771,7 @@ async function uploadFile(file) {
     name: file.name,
   });
   // The file itself, with no form around it. The server reads the stream.
-  return postFile(`/api/workspace/upload?${query}`, file);
+  return postFile(`api/workspace/upload?${query}`, file);
 }
 
 /* One line under the crumbs, for something that just happened to the
@@ -3816,7 +3816,7 @@ async function loadPreview(options) {
   const inner = el("preview-inner");
   let preview;
   try {
-    preview = await api("/api/preview");
+    preview = await api("api/preview");
   } catch (_) {
     return;
   }
@@ -3900,7 +3900,7 @@ async function loadWorkspace(path) {
 
   let data;
   try {
-    data = await api(`/api/workspace?path=${encodeURIComponent(app.workspacePath)}`);
+    data = await api(`api/workspace?path=${encodeURIComponent(app.workspacePath)}`);
   } catch (_) {
     // The directory was probably removed underneath us. Fall back to the root.
     if (app.workspacePath) loadWorkspace("");
@@ -4282,7 +4282,7 @@ function wireEvents() {
     const chosen = el("primary-select").value;
     if (chosen) body.primary_connection_id = chosen;
     // Sent even when empty -- that is how the assignment is cleared.
-    await api("/api/resident", { method: "PATCH", body: JSON.stringify(body) });
+    await api("api/resident", { method: "PATCH", body: JSON.stringify(body) });
     await refresh();
     const saved = el("resident-saved");
     saved.textContent = "Saved";
@@ -4337,9 +4337,9 @@ function wireEvents() {
     const id = el("conn-id").value;
     try {
       if (id) {
-        await api(`/api/connections/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+        await api(`api/connections/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
       } else {
-        await api("/api/connections", { method: "POST", body: JSON.stringify(payload) });
+        await api("api/connections", { method: "POST", body: JSON.stringify(payload) });
       }
       closeForm();
       await refresh();

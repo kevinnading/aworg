@@ -139,6 +139,11 @@ LOGIN_PAGE = """<!doctype html>
   it runs on to set a new one.</p>
 </form>
 <script>
+  // Relative, like the interface, so sign-in works under a path on a
+  // domain; and for the same reason the address must end in a slash.
+  if (!location.pathname.endsWith("/")) {
+    location.replace(location.pathname + "/" + location.search + location.hash);
+  }
   const form = document.getElementById("f");
   const bad = document.getElementById("bad");
   const go = document.getElementById("go");
@@ -147,10 +152,13 @@ LOGIN_PAGE = """<!doctype html>
     bad.textContent = "";
     go.disabled = true;
     try {
-      const response = await fetch("/api/session", {
+      const response = await fetch("api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: document.getElementById("p").value }),
+        body: JSON.stringify({
+          password: document.getElementById("p").value,
+          path: location.pathname,
+        }),
       });
       if (response.ok) { location.reload(); return; }
       const body = await response.json().catch(() => ({}));
@@ -297,6 +305,33 @@ class WakeBody(BaseModel):
 
 class PasswordBody(BaseModel):
     password: str
+    #: Where the page that signed in lives, so the session cookie can be
+    #: kept to it. See cookie_path.
+    path: str | None = None
+
+
+#: What a cookie path may be made of: a URL path and nothing that could end
+#: the attribute or start another one.
+COOKIE_PATH = re.compile(r"/[A-Za-z0-9._~%!$&'()*+,=:@/-]*")
+
+
+def cookie_path(asked: str | None) -> str:
+    """The path the session cookie is kept to.
+
+    Only the page knows where it is served from: a proxy that strips its
+    prefix leaves AWORG seeing "/" whether the address is example.com/ or
+    example.com/yoman/aworgs/. So the sign-in page says, and the cookie goes
+    no wider than that -- two Aworgs on one domain then each keep their own
+    session instead of replacing each other's, and neither one's cookie is
+    sent to anything else on the domain.
+
+    The browser choosing its own cookie's scope gives it nothing it did not
+    have. Anything that is not plainly a path falls back to "/", which is
+    how it always was.
+    """
+    if not asked or len(asked) > 512 or not COOKIE_PATH.fullmatch(asked):
+        return "/"
+    return asked if asked.endswith("/") else asked + "/"
 
 
 class ChangePasswordBody(BaseModel):
@@ -1841,21 +1876,26 @@ def create_app(
     #: the two could be authenticated differently; this is that paying off.
     OPEN = {"/api/session", "/api/log", "/login", "/login.css"}
 
-    def _cookie(scope: dict[str, Any], name: str) -> str | None:
-        """One cookie, read off the raw ASGI headers.
+    def _cookies(scope: dict[str, Any], name: str) -> list[str]:
+        """Every value of one cookie, read off the raw ASGI headers.
+
+        Every value rather than the first: with Aworgs at /a/ and /a/b/ on
+        one domain, a browser at /a/b/ sends both their cookies under the
+        same name, and only one of them is this Aworg's.
 
         Starlette's Request would do this, but building one per request only
         to read a single cookie is the sort of convenience that put a whole
         middleware in front of every streamed byte in the first place.
         """
+        found = []
         for key, value in scope.get("headers") or ():
             if key != b"cookie":
                 continue
             for part in value.decode("latin-1").split(";"):
                 label, _, held = part.strip().partition("=")
                 if label == name:
-                    return held
-        return None
+                    found.append(held)
+        return found
 
     class RequireThePassword:
         """One gate in front of everything, rather than a decorator per route.
@@ -1899,12 +1939,19 @@ def create_app(
                 await self.app(scope, receive, send)
                 return
 
+            # Relative to wherever AWORG is mounted. A proxy that strips the
+            # prefix leaves root_path empty; one that keeps it, or a mount,
+            # leaves the whole address in path and the prefix in root_path.
             path = scope.get("path", "")
+            root = scope.get("root_path", "")
+            if root and path.startswith(root):
+                path = path[len(root):] or "/"
             if (
                 path in OPEN
                 or scope.get("method") == "OPTIONS"
                 or not auth.is_set(secrets)     # nothing to ask for yet
-                or sessions.valid(_cookie(scope, auth.COOKIE))
+                or any(sessions.valid(held)
+                       for held in _cookies(scope, auth.COOKIE))
             ):
                 await self.app(scope, receive, send)
                 return
@@ -1953,6 +2000,7 @@ def create_app(
         response = Response('{"ok":true}', media_type="application/json")
         response.set_cookie(
             auth.COOKIE, token,
+            path=cookie_path(body.path),
             httponly=True,          # not reachable from page scripts
             samesite="lax",
             max_age=auth.SESSION_IDLE,
@@ -1964,7 +2012,8 @@ def create_app(
 
     @app.delete("/api/session")
     def sign_out(request: Request) -> dict[str, bool]:
-        sessions.close(request.cookies.get(auth.COOKIE))
+        for held in _cookies(request.scope, auth.COOKIE):
+            sessions.close(held)
         return {"signed_out": True}
 
     @app.post("/api/password")
@@ -2013,7 +2062,7 @@ def create_app(
             if not path.exists():
                 continue
             stamp = int(path.stat().st_mtime)
-            html = html.replace(f'"/{asset}"', f'"/{asset}?v={stamp}"')
+            html = html.replace(f'"{asset}"', f'"{asset}?v={stamp}"')
         return Response(
             html,
             media_type="text/html",

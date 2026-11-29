@@ -522,7 +522,7 @@ class PersonaLibrary:
             # this stylesheet is on the critical path to first paint.
             rules += [
                 "  background-image: "
-                f'url("/api/personas/{_quote(persona.name)}/background");',
+                f'url("personas/{_quote(persona.name)}/background");',
                 "  background-size: cover;",
                 "  background-position: center;",
             ]
