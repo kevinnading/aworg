@@ -350,18 +350,6 @@ def reseed(paths: Paths, kind: str) -> tuple[list[str], list[str]]:
     return sown, trouble
 
 
-def ensure_installed(paths: Paths) -> dict[str, Any] | None:
-    """Install on first start, and never again.
-
-    Starting an Aworg that was never installed should work. It should not
-    quietly re-sow every time, because "I deleted that persona and it came
-    back on restart" is a bug an owner cannot diagnose.
-    """
-    if is_installed(paths):
-        return None
-    return install(paths)
-
-
 def _leave_notes(paths: Paths, force: bool) -> list[str]:
     """Put a README in each of the three folders. Returns the ones written.
 

@@ -164,6 +164,11 @@ class Paths:
         """
         pointer = self.home / WORKSPACE_POINTER
         self.home.mkdir(parents=True, exist_ok=True)
+        if where is not None and (Path(where).expanduser().resolve()
+                                  == (self.home / "workspace").resolve()):
+            # The default, named out loud. Pointing at it would pin today's
+            # home path, and a home that moves would leave it behind.
+            where = None
         if where is None:
             pointer.unlink(missing_ok=True)
         else:

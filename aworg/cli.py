@@ -7,10 +7,11 @@ from typing import Any
 import argparse
 import socket
 import sys
+from pathlib import Path
 
 from . import auth
 from . import stopping
-from .install import describe, ensure_installed, install
+from .install import describe, install, is_installed
 from .paths import Paths, resolve_home
 from .secrets import SecretStore
 
@@ -63,6 +64,52 @@ def announcing(uvicorn: Any) -> Any:
             super().handle_exit(sig, frame)
 
     return Server
+
+
+def confirm(question: str) -> bool:
+    """A yes from whoever is at the terminal. Nobody there is a no."""
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(question).strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+
+
+def ask_workspace(paths: Paths) -> Path | None:
+    """Where the Living Workspace goes, asked of whoever is installing.
+
+    Enter keeps the default. With nobody at the terminal -- a script, a
+    pipe -- the default is taken and said, rather than waiting on a
+    question nobody will answer. None means they gave up (Ctrl-C).
+    """
+    default = paths.workspace
+    if not sys.stdin.isatty():
+        return default
+    print("The Living Workspace is where your Resident builds things.")
+    while True:
+        try:
+            answer = input(f"Where should it be? [{default}] ").strip()
+        except KeyboardInterrupt:
+            return None
+        except EOFError:
+            # isatty() can say yes on Windows with nobody there to answer;
+            # no answer is the default.
+            print()
+            return default
+        if not answer:
+            return default
+        chosen = Path(answer.strip('"').strip("'")).expanduser()
+        if not chosen.is_absolute():
+            chosen = Path.cwd() / chosen
+        chosen = chosen.resolve()
+        if chosen.exists() and not chosen.is_dir():
+            print(f"{chosen} is a file, not a folder. Another place?")
+            continue
+        if chosen.is_dir() and any(chosen.iterdir()):
+            print(f"{chosen} already has things in it. They will be left as they are.")
+        return chosen
 
 
 def port_in_use(host: str, port: int) -> bool:
@@ -224,8 +271,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command in ("install", "init"):
-        print(describe(install(paths, force=args.force,
-                               workspace=args.workspace,
+        first = not is_installed(paths)
+        force = args.force
+        if not first and not force:
+            print(f"There is already an Aworg at {paths.home}.")
+            if not confirm("Overwrite it? The conversation, connections and "
+                           "password are kept. [y/N] "):
+                print("Left as it was.")
+                return 0
+            force = True
+        workspace = args.workspace
+        if workspace is None and (first or not args.force):
+            workspace = ask_workspace(paths)
+            if workspace is None:
+                print("\nNot installed.")
+                return 1
+            if workspace == paths.workspace:
+                # Kept as it is, not chosen: no pointer written, so the
+                # default stays "workspace/ under the home" wherever the
+                # home goes, exactly as an install that never asked.
+                workspace = None
+        print(describe(install(paths, force=force,
+                               workspace=workspace,
                                also=args.also or ())))
         print()
         print("Start it with:  aworg start")
@@ -250,14 +317,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
-        # Starting an Aworg that was never installed installs it, once.
-        # Never again after that, so that a persona the owner deleted stays
-        # deleted -- see install.ensure_installed.
-        first = ensure_installed(paths)
+        # Starting is not installing. Making an Aworg asks questions --
+        # where its workspace goes, to begin with -- and a start that
+        # answered them silently would make the choice for the owner.
+        if not is_installed(paths):
+            print(f"There is no Aworg at {paths.home} yet.", file=sys.stderr)
+            print(file=sys.stderr)
+            home = f" --home {args.home}" if args.home else ""
+            print(f"Make one with:  aworg{home} install", file=sys.stderr)
+            return 1
         paths.ensure()
-        if first is not None:
-            print(describe(first))
-            print()
 
         import uvicorn
 

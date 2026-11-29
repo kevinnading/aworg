@@ -74,16 +74,29 @@ PBS_RELEASES = "https://api.github.com/repos/astral-sh/python-build-standalone/r
 CHROME_VERSIONS = ("https://googlechromelabs.github.io/chrome-for-testing/"
                    "last-known-good-versions-with-downloads.json")
 
-WINDOWS_START = """@echo off
+#: Exits 0 when this machine already has an Aworg. Asked of AWORG itself
+#: rather than by looking for a file, so it follows AWORG_HOME and whatever
+#: "installed" comes to mean.
+INSTALLED = ("from aworg.install import is_installed; "
+             "from aworg.paths import Paths, resolve_home; "
+             "raise SystemExit(0 if is_installed(Paths(resolve_home(None))) else 1)")
+
+WINDOWS_START = f"""@echo off
 rem Starts AWORG. Close this window to stop it.
-"%~dp0python\\python.exe" -m aworg start %*
+rem The first time, it makes the Aworg first, and asks where its workspace goes.
+set "PY=%~dp0python\\python.exe"
+"%PY%" -c "{INSTALLED}" || "%PY%" -m aworg install || (pause & exit /b 1)
+"%PY%" -m aworg start %*
 pause
 """
 
-UNIX_START = """#!/bin/sh
+UNIX_START = f"""#!/bin/sh
 # Starts AWORG. Press Ctrl+C to stop it.
+# The first time, it makes the Aworg first, and asks where its workspace goes.
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/python/bin/python3" -m aworg start "$@"
+PY="$DIR/python/bin/python3"
+"$PY" -c "{INSTALLED}" || "$PY" -m aworg install || exit 1
+exec "$PY" -m aworg start "$@"
 """
 
 README = """AWORG {version} for {target}
@@ -92,7 +105,8 @@ README = """AWORG {version} for {target}
 Start it
   {start}
 
-It prints an address and a password. Open the address in your browser,
+The first time, it asks where your Resident's workspace should go; Enter
+keeps the default. Then it prints an address and a password. Open the address in your browser,
 sign in with the password, then open Settings and add a model connection.
 
 Your Aworg lives in the folder .aworg in your home directory, not in this
